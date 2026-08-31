@@ -1,0 +1,118 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model HealthCheck {
+  id        String   @id @default(cuid())
+  checkedAt DateTime @default(now()) @map("checked_at")
+
+  @@map("health_checks")
+}
+
+model User {
+  id           String     @id @default(cuid())
+  name         String
+  email        String     @unique
+  passwordHash String     @map("password_hash")
+  isActive     Boolean    @default(true) @map("is_active")
+  createdAt    DateTime   @default(now()) @map("created_at")
+  updatedAt    DateTime   @updatedAt @map("updated_at")
+  sessions     Session[]
+  movements    Movement[]
+
+  @@map("users")
+}
+
+model Session {
+  id        String   @id @default(cuid())
+  tokenHash String   @unique @map("token_hash")
+  userId    String   @map("user_id")
+  expiresAt DateTime @map("expires_at")
+  createdAt DateTime @default(now()) @map("created_at")
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([expiresAt])
+  @@map("sessions")
+}
+
+enum MaterialCategory {
+  PERISHABLE
+  IT_COMPONENT
+  COMMON_USE
+  CLEANING
+  TOOL
+}
+
+enum UnitOfMeasure {
+  UNIT
+  BOX
+  PACKAGE
+  REAM
+  METER
+  LITER
+}
+
+enum MovementType {
+  ENTRY
+  EXIT
+}
+
+enum MovementReason {
+  PURCHASE
+  DONATION
+  RETURN
+  REQUEST
+  INTERNAL_CONSUMPTION
+  DISPOSAL
+  LOSS
+}
+
+model Material {
+  id              String           @id @default(cuid())
+  code            String           @unique
+  name            String
+  normalizedName  String           @unique @map("normalized_name")
+  description     String?
+  category        MaterialCategory
+  unit            UnitOfMeasure
+  storageLocation String           @map("storage_location")
+  notes           String?
+  minimumStock    Int?             @map("minimum_stock")
+  manufactureDate DateTime?        @map("manufacture_date") @db.Date
+  expirationDate  DateTime?        @map("expiration_date") @db.Date
+  createdAt       DateTime         @default(now()) @map("created_at")
+  updatedAt       DateTime         @updatedAt @map("updated_at")
+  movements       Movement[]
+
+  @@index([category])
+  @@index([expirationDate])
+  @@map("materials")
+}
+
+model Movement {
+  id                    String         @id @default(cuid())
+  materialId            String         @map("material_id")
+  userId                String         @map("user_id")
+  type                  MovementType
+  reason                MovementReason
+  quantity              Int
+  withdrawnBy           String?        @map("withdrawn_by")
+  occurredAt            DateTime       @default(now()) @map("occurred_at")
+  originalMovementId    String?        @map("original_movement_id")
+  reversalJustification String?        @map("reversal_justification")
+  material              Material       @relation(fields: [materialId], references: [id], onDelete: Restrict)
+  user                  User           @relation(fields: [userId], references: [id], onDelete: Restrict)
+  originalMovement      Movement?      @relation("MovementReversal", fields: [originalMovementId], references: [id], onDelete: Restrict)
+  reversals             Movement[]     @relation("MovementReversal")
+
+  @@index([materialId, occurredAt])
+  @@index([userId])
+  @@index([originalMovementId])
+  @@map("movements")
+}
