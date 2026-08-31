@@ -1,121 +1,254 @@
-# Template SDD com OpenSpec
+# Controle de Almoxarifado
 
-Este repositório é um ponto de partida para organizar projetos com Spec-Driven Development (SDD) e [OpenSpec](https://openspec.dev/). Ele não inclui uma aplicação ou stack pronta: cada equipe define as escolhas técnicas e implementa o próprio projeto.
+Aplicação web para controle do almoxarifado do Laboratório IDE.IA. O sistema substitui a planilha por um catálogo de materiais com saldo calculado a partir de entradas e saídas, histórico imutável e autoria preservada.
 
-## O que este template oferece
+## Funcionalidades
 
-- Estrutura de documentação de produto por tela em `docs/prds/`.
-- Documentos de constituição para registrar stack, arquitetura e convenções em `docs/Constituicao/`.
-- Configuração e regras do OpenSpec em `openspec/config.yaml`.
-- Instruções para agentes em `AGENTS.md`, `docs/AGENTS.md` e `docs/prds/AGENTS.md`.
+- Login, logout e sessões de administradores ativos.
+- Seed idempotente do primeiro administrador.
+- Cadastro, consulta, edição e exclusão condicional de materiais.
+- Busca por nome, filtros por categoria e validade e ordenação por nome ou saldo.
+- Controle de estoque com entradas, saídas e saldo derivado.
+- Histórico imutável de movimentações.
+- Estorno de movimentações originais com justificativa.
+- Cadastro, listagem, inativação e reativação de administradores.
+- Alteração da própria senha.
 
-## PRDs são opcionais
+## Stack
 
-Os PRDs ajudam a transformar uma necessidade de produto em uma change mais clara: registram o comportamento esperado das telas, regras e critérios de aceite antes da proposta e da implementação. Eles são recomendados quando o projeto possui interface, fluxos ou regras de negócio que precisam ser alinhados.
+- Node.js 20.19 ou superior.
+- TypeScript.
+- Next.js com App Router.
+- pnpm workspace.
+- Docker Compose.
+- PostgreSQL.
+- Prisma e Prisma Migrate.
+- bcryptjs para hashes de senha.
+- Sessões persistidas no PostgreSQL.
 
-Se o projeto não for usar essa dinâmica, remova a pasta `docs/prds/` e retire as referências a ela destes arquivos:
+## Arquitetura
 
-- `docs/AGENTS.md` — seção **PRDs**;
-- `openspec/config.yaml` — referências a `docs/prds/AGENTS.md` e `docs/prds/` no campo `context`.
+O projeto usa um monólito modular fullstack em `apps/web/`:
 
-O restante do fluxo do OpenSpec continua funcionando normalmente sem PRDs.
+```text
+Telas e componentes React
+          ↓
+Route Handlers HTTP
+          ↓
+Services de negócio
+          ↓
+Prisma Client / migrations
+          ↓
+PostgreSQL
+```
+
+Responsabilidades principais:
+
+- `app/`: páginas, layouts e endpoints HTTP.
+- `components/`: componentes React reutilizáveis.
+- `services/`: regras de negócio e transações.
+- `lib/`: autenticação, utilitários e acesso ao banco.
+- `prisma/`: schema e migrations.
+
+As telas não acessam o banco diretamente. Route Handlers validam a borda HTTP e delegam as regras aos services.
 
 ## Pré-requisitos
 
-- Git
-- Node.js 20.19 ou superior
-- Um assistente de código compatível com as instruções do repositório
+- Git.
+- Node.js `>=20.19.0`.
+- pnpm `9.15.0` ou compatível.
+- Docker com Docker Compose.
 
-Verifique a versão do Node.js:
+Verifique as versões:
 
 ```bash
 node --version
+pnpm --version
+docker --version
+docker compose version
 ```
 
-## Começando
+## Configuração local
 
-Instale o OpenSpec globalmente:
+Instale as dependências na raiz:
 
 ```bash
-npm install -g @fission-ai/openspec@latest
+pnpm install
 ```
 
-Verifique a instalação:
+Crie os arquivos de ambiente a partir do exemplo:
 
 ```bash
-openspec --version
-openspec list
+cp .env.example .env
+cp .env.example apps/web/.env
 ```
 
-> O OpenSpec já está inicializado neste repositório. Não é necessário executar `openspec init` após o clone.
+O `.env` da raiz é usado pelo Docker Compose. O arquivo em `apps/web/` é usado pelo Prisma e pelo Next.js.
 
-## Como usar o repositório
+As variáveis do primeiro administrador são:
 
-### 1. Registre as decisões técnicas
+- `ADMIN_NAME`.
+- `ADMIN_EMAIL`.
+- `ADMIN_PASSWORD`.
 
-Preencha, conforme necessário:
+Não versione arquivos `.env` nem credenciais reais. Substitua os valores de desenvolvimento antes de compartilhar o ambiente.
 
-- `docs/Constituicao/tech-stack.md`
-- `docs/Constituicao/arquitetura.md`
-- `docs/Constituicao/conventions.md`
+## Banco de dados
 
-### 2. Organize os requisitos de produto
+Suba o PostgreSQL:
 
-Crie `docs/prds/PRD-00-indice.md` a partir de `docs/prds/TEMPLATE_PRD_INDICE.md` para listar as telas e seus fluxos.
+```bash
+pnpm db:up
+```
 
-Para cada tela relevante, crie um arquivo `PRD-XX-<nome-da-tela>.md` a partir de `docs/prds/TEMPLATE_PRD_TELA.md`.
+Verifique o serviço:
 
-Os templates são somente uma base: adapte a documentação ao que fizer sentido para o projeto. Depois de criar os PRDs necessários, remova `TEMPLATE_PRD_INDICE.md` e `TEMPLATE_PRD_TELA.md` para que apenas os documentos reais do projeto permaneçam no diretório.
+```bash
+docker compose ps
+docker compose exec db pg_isready -U almoxarifado -d almoxarifado
+```
 
-### 3. Crie uma change no OpenSpec
+Se a porta `5432` estiver ocupada, escolha outra em `POSTGRES_PORT` e ajuste a porta na `DATABASE_URL` dos arquivos `.env`.
 
-Com os PRDs e documentos técnicos relevantes preenchidos, peça ao assistente de código para explorar e propor a mudança. Exemplos:
+Para parar o banco:
+
+```bash
+pnpm db:down
+```
+
+## Prisma e seed
+
+Gere o Prisma Client:
+
+```bash
+pnpm db:generate
+```
+
+Aplique migrations em desenvolvimento:
+
+```bash
+pnpm db:migrate
+```
+
+Para aplicar migrations já criadas sem criar novas:
+
+```bash
+pnpm --filter web db:deploy
+```
+
+Crie o primeiro administrador:
+
+```bash
+pnpm db:seed
+```
+
+O seed usa `ADMIN_NAME`, `ADMIN_EMAIL` e `ADMIN_PASSWORD` do ambiente e pode ser executado novamente sem criar duplicatas.
+
+## Executar a aplicação
+
+Inicie o servidor de desenvolvimento:
+
+```bash
+pnpm dev
+```
+
+Acesse [http://localhost:3000/login](http://localhost:3000/login). Depois do login, a aplicação direciona para o catálogo em `/materiais`.
+
+O health check confirma a conexão com o banco:
+
+```bash
+curl http://localhost:3000/api/health
+```
+
+Para gerar e executar o build de produção local:
+
+```bash
+pnpm build
+pnpm start
+```
+
+O lint pode ser executado com:
+
+```bash
+pnpm lint
+```
+
+## Rotas principais
+
+### Telas
+
+| Rota | Finalidade |
+| --- | --- |
+| `/login` | Login e criação de sessão |
+| `/materiais` | Consulta paginada do catálogo |
+| `/materiais/novo` | Cadastro de material |
+| `/materiais/[id]` | Ficha, saldo e histórico resumido |
+| `/materiais/[id]/editar` | Edição cadastral |
+| `/materiais/[id]/movimentacoes` | Histórico completo |
+| `/materiais/[id]/movimentacoes/nova` | Entrada ou saída |
+| `/materiais/[id]/movimentacoes/[movementId]/estornar` | Estorno |
+| `/usuarios` | Administração de usuários |
+| `/usuarios/novo` | Cadastro de administrador |
+| `/conta/senha` | Alteração da própria senha |
+
+### API
+
+| Método e rota | Finalidade |
+| --- | --- |
+| `POST /api/auth/login` | Criar sessão |
+| `POST /api/auth/logout` | Encerrar sessão |
+| `POST /api/auth/password` | Alterar própria senha |
+| `GET /api/materials` | Listar materiais |
+| `POST /api/materials` | Criar material |
+| `GET/PATCH/DELETE /api/materials/[id]` | Consultar, alterar e excluir material quando permitido |
+| `GET/POST /api/materials/[id]/movements` | Consultar e criar movimentações |
+| `POST /api/movements/[id]/reversal` | Criar estorno |
+| `GET/POST /api/users` | Listar e criar administradores |
+| `PATCH /api/users/[id]/status` | Inativar ou reativar usuário |
+| `GET /api/health` | Verificar aplicação e banco |
+
+## Regras importantes
+
+- O saldo é `entradas - saídas` e não pode ser editado diretamente.
+- Movimentações não podem ser editadas ou excluídas.
+- Saídas não podem deixar o saldo negativo.
+- Estornos criam novos registros inversos e só podem apontar para movimentações originais.
+- Usuários inativos não acessam o sistema.
+- Usuários nunca são excluídos; sua autoria histórica é preservada.
+- Materiais com movimentações não podem ser excluídos.
+- A unidade de medida fica bloqueada depois da primeira movimentação.
+- Quantidades são inteiros positivos.
+- Instantes são persistidos em UTC e apresentados em UTC-3.
+
+## Documentação do projeto
+
+- [Minimundo](./docs/Constituicao/minimundo.md): fonte de verdade do domínio.
+- [Stack tecnológica](./docs/Constituicao/tech-stack.md): tecnologias aprovadas.
+- [Arquitetura](./docs/Constituicao/arquitetura.md): camadas e responsabilidades.
+- [Convenções](./docs/Constituicao/conventions.md): padrões de implementação.
+- [Índice de PRDs](./docs/prds/PRD-00-indice.md): telas, fluxos e vínculos de domínio.
+- [Specs OpenSpec](./openspec/specs/): contratos comportamentais.
+
+## Fluxo OpenSpec
+
+Mudanças de produto e arquitetura são planejadas como changes:
 
 ```text
-Explore o fluxo de cadastro de clientes usando os PRDs relacionados.
+PRDs e constituição
+        ↓
+openspec new change
+        ↓
+proposal, specs, design e tasks
+        ↓
+/opsx:apply <change>
+        ↓
+openspec validate
+        ↓
+/opsx:archive <change>
 ```
 
-```text
-Crie uma change OpenSpec para implementar a tela de cadastro de clientes.
-```
+As changes arquivadas ficam em `openspec/changes/archive/`.
 
-A change reúne os artefatos de planejamento em `openspec/changes/<nome-da-change>/`:
+## Fora do escopo atual
 
-- `proposal.md`: objetivo, escopo e não-objetivos;
-- `design.md`: decisões técnicas, alternativas e riscos;
-- `specs/`: requisitos e cenários;
-- `tasks.md`: etapas de implementação e validação.
-
-### 4. Implemente e valide
-
-Depois que a change estiver pronta, peça ao assistente para implementar as tarefas. Ao final, valide a mudança:
-
-```bash
-/openspec apply <nome-da-change>
-```
-
-Quando a implementação estiver concluída, arquive a change para preservar o histórico:
-
-```bash
-/openspec archive <nome-da-change>
-```
-
-## Fluxo resumido
-
-```text
-Decisões técnicas + PRDs
-          ↓
-Change OpenSpec
-          ↓
-Implementação
-          ↓
-Validação e arquivamento
-```
-
-## Documentação Oficial do OpenSpec
-
-
-```
-Consulte a [documentação oficial do openspec](https://openspec.dev/docs) e a [referência da CLI](https://openspec.dev/docs/reference/cli) para outras opções de instalação e comandos.  
-
-```
+O sistema ainda não possui recuperação de senha, OAuth, MFA, níveis de permissão, compras, pedidos, relatórios ou configuração de deploy/CI/CD.
